@@ -212,7 +212,7 @@
       <div class="tbox">
         <table>
           <thead><tr>
-            <th></th><th>Núm. Guía</th><th>Núm. Despacho</th><th>Fecha recogida</th><th>Origen</th><th>Destino</th><th>Ciudad destino</th><th>Estado</th><th>Nov.</th><th class="num">Traslados</th><th class="num">Unidades</th><th class="num">Peso liq.</th><th class="num">Flete total</th><th class="num">Valor mercancía</th>
+            <th></th><th>Tipo</th><th>Núm. Guía</th><th>Fecha recogida</th><th>Origen</th><th>Destino</th><th>Ciudad destino</th><th>Estado</th><th>Nov.</th><th class="num">Unidades</th><th class="num">Peso liq.</th><th class="num">Flete total</th><th class="num">Valor mercancía</th>
           </tr></thead>
           <tbody id="tb"></tbody>
         </table>
@@ -220,7 +220,7 @@
       <div class="pager"><span id="pgInfo"></span><button class="btn" id="pgPrev">‹</button><button class="btn" id="pgNext">›</button></div>
       <div class="loading" id="loading">Consultando API de Coordinadora…</div>
     </div>
-    <div class="note">Mockup · Las guías y todos sus datos de trazabilidad y costo son reales del API (recogidas 1–3 dic 2026). Los números de despacho de las guías del CEDI, los traslados, los ítems y sus precios son de ejemplo y deben venir del sistema interno.</div>
+    <div class="note">Mockup · Las guías y todos sus datos de trazabilidad y costo son reales del API (recogidas 1–3 dic 2026). El tipo (Producción, Web o Paquetería), los números de despacho de las guías del CEDI, los traslados y su valor son de ejemplo y deben venir del sistema interno.</div>
   </main>
 </div>
 <div class="help">💬 Ayuda</div>
@@ -240,8 +240,10 @@ let page = 0, opened = null, rows = [];
 const REAL = {};
 const POOL = [["835467RSXS","MARIAPAZ BLUSA M",89900],["836157AZ32","IRON YEIK JEAN TONO",159900],["836641NGMM","ANNG CAMISERA OXFORD",119900],["838763VD08","LIBIA SHORT RELAXED",79900],["839178CU12","MIGUEL MEDIA TRIPACK",29900],["839410CU09","DAMARIS TRIPACK MEDIAS",34900],["135670NGUN","GW1093L2 RELOJ BLACK",249900],["135672PTUN","GW1100L1 RELOJ MESH",229900],["135682PTUN","GW1099L1 RELOJ JADE",239900],["135684PTUN","GW1096L3 RELOJ EVO",219900],["135685PTUN","GW1119L1 RELOJ VEGA",259900],["135690PTUN","GW1092L1 RELOJ VIENA",229900],["840122BLMM","OLIVER CAMISETA BASICA",49900],["841087NGLL","ROSALIA VESTIDO MIDI",139900],["842310AZ30","DYLAN BERMUDA DENIM",99900],["843055BLSS","TATIANA TOP LINO",69900],["844901CA40","BRUNO ZAPATO CASUAL",189900],["845230NGUN","MORRAL URBANO TRAVEL",149900]];
 function rng(seed){let s=seed%2147483647;if(s<=0)s+=2147483646;return()=> (s=s*16807%2147483647)/2147483647;}
+function sinTraslados(r){return !/^\d/.test(r.de) || ['CONSUMIBLES','MUEBLE','MANIQUIE'].includes(r.ob);}
 function traslados(r){
   if (REAL[r.d]) return REAL[r.d];
+  if (sinTraslados(r)) return {paquetes:r.u,traslados:[]};
   const R = rng((+r.d * 2654435761) % 2147483647); R(); R(); const n = 1 + Math.floor(R()*4); const dest = r.de.split(' ')[0], out=[];
   for (let i=0;i<n;i++) out.push({cb:'000566'+String(300000+Math.floor(R()*99999)),tipo:'T100',num:String(1480000+Math.floor(R()*9999)),dest,bolsas:1,cant:3+Math.floor(R()*22),fecha:r.fg});
   return {paquetes:r.u,traslados:out};
@@ -252,6 +254,7 @@ function items(t){
   return out;
 }
 
+function tipoEnvio(r){const x=rng((+r.g*48271)%2147483647);x();const v=x();return v<.7?'Paquetería':v<.85?'Web':'Producción';}
 const VCACHE={};
 function valorTraslado(t){return items(t).reduce((s,i)=>s+i[2]*i[3],0);}
 function valorGuia(r){if(VCACHE[r.g]==null)VCACHE[r.g]=traslados(r).traslados.reduce((s,t)=>s+valorTraslado(t),0);return VCACHE[r.g];}
@@ -301,20 +304,19 @@ const badge = e => {const c = e==='Entregada'?'b-ent':e==='En Transporte'?'b-tra
 function render(){
   const tb=$('tb'), slice=rows.slice(page*PAGE,(page+1)*PAGE);
   $('resCount').textContent = `${rows.length} guías`;
-  if(!rows.length){tb.innerHTML=`<tr><td colspan="14" class="empty">No hay guías para los filtros seleccionados.</td></tr>`;$('pgInfo').textContent='';return;}
+  if(!rows.length){tb.innerHTML=`<tr><td colspan="13" class="empty">No hay guías para los filtros seleccionados.</td></tr>`;$('pgInfo').textContent='';return;}
   tb.innerHTML = slice.map(r=>`
     <tr class="r ${opened===r.g?'open':''}" data-g="${r.g}">
       <td><span class="ex">›</span></td>
+      <td>${tipoEnvio(r)}</td>
       <td class="link">${r.g}${r.real?'<span class="tag">real</span>':''}</td>
-      <td>${r.d.padStart(12,'0')}</td><td>${fmt(r.fr)}</td>
+      <td>${fmt(r.fr)}</td>
       <td class="w">${r.o}</td><td class="w">${r.de}</td><td>${r.cd}</td><td>${badge(r.es)}</td>
       <td>${r.nov?'<span class="nov" title="'+r.nov+'">⚠</span>':''}</td>
-      <td class="num">${traslados(r).traslados.length}</td><td class="num">${traslados(r).traslados.reduce((s,x)=>s+x.cant,0)}</td><td class="num">${r.pl}</td><td class="num">${money(r.ft)}</td><td class="num"><b>${money(valorGuia(r))}</b></td>
-    </tr>${opened===r.g?`<tr><td colspan="14" class="det">${detail(r)}</td></tr>`:''}`).join('');
+      <td class="num">${sinTraslados(r)?'—':traslados(r).traslados.reduce((s,x)=>s+x.cant,0)}</td><td class="num">${r.pl}</td><td class="num">${money(r.ft)}</td><td class="num"><b>${sinTraslados(r)?'—':money(valorGuia(r))}</b></td>
+    </tr>${opened===r.g?`<tr><td colspan="13" class="det">${detail(r)}</td></tr>`:''}`).join('');
   $('pgInfo').textContent = `${page*PAGE+1}–${Math.min((page+1)*PAGE,rows.length)} de ${rows.length}`;
   tb.querySelectorAll('tr.r').forEach(tr=>tr.onclick=()=>{opened = opened===tr.dataset.g?null:tr.dataset.g; render();});
-  tb.querySelectorAll('tr.tr').forEach(tr=>tr.onclick=ev=>{ev.stopPropagation();
-    const nx=tr.nextElementSibling; const isOpen=tr.classList.toggle('open'); nx.style.display=isOpen?'table-row':'none';});
 }
 function detail(r){
   const tr = traslados(r), tot = tr.traslados.reduce((s,t)=>s+t.cant,0);
@@ -347,10 +349,11 @@ function detail(r){
         <span>Flete fijo</span><span>${money(r.ff)}</span>
         <span>Flete variable</span><span>${money(r.fv)}</span>
         <span>Flete total</span><span class="tot">${money(r.ft)}</span>
-        <span>Factura</span><span>${r.fa||'Pendiente de facturar'}</span>
-        <span>Valor mercancía</span><span class="tot" style="color:#2a2f36">${money(valorGuia(r))}</span>
+        <span>Factura</span><span>${r.fa||'—'}</span>
+        <span>Valor mercancía</span><span class="tot" style="color:#2a2f36">${sinTraslados(r)?'—':money(valorGuia(r))}</span>
       </div>
     </div>
+    ${tr.traslados.length ? `
     <div class="dbox full"><h4>Despacho interno ${r.d.padStart(12,'0')} · traslados asociados</h4>
       <div class="dh">
         <div><span>Origen</span><b>${r.o}</b></div>
@@ -362,16 +365,13 @@ function detail(r){
         <div><span>Valor mercancía</span><b>${money(valorGuia(r))}</b></div>
       </div>
       <table class="mini">
-        <thead><tr><th></th><th>Código barras</th><th>Tipo</th><th>Número</th><th>Destino</th><th class="num">Bolsas</th><th class="num">Cantidad</th><th class="num">Valor</th><th>Fecha</th></tr></thead>
+        <thead><tr><th>Código barras</th><th>Tipo</th><th>Número</th><th>Destino</th><th class="num">Bolsas</th><th class="num">Cantidad</th><th class="num">Valor</th><th>Fecha</th></tr></thead>
         <tbody>${tr.traslados.map(t=>`
-          <tr class="tr"><td><span class="ex">›</span></td><td class="link">${t.cb}</td><td>${t.tipo}</td><td>${t.num}</td><td>${t.dest}</td><td class="num">${t.bolsas}</td><td class="num">${t.cant}</td><td class="num">${money(valorTraslado(t))}</td><td>${fmt(t.fecha)}</td></tr>
-          <tr style="display:none"><td colspan="9" class="items"><table class="mini"><thead><tr><th>Código</th><th>Descripción</th><th class="num">Cantidad</th><th class="num">Precio venta</th><th class="num">Valor</th></tr></thead>
-            <tbody>${items(t).map(i=>`<tr><td>${i[0]}</td><td>${i[1]}</td><td class="num">${i[2]}</td><td class="num">${money(i[3])}</td><td class="num">${money(i[2]*i[3])}</td></tr>`).join('')}</tbody></table></td></tr>`).join('')}
+          <tr><td>${t.cb}</td><td>${t.tipo}</td><td>${t.num}</td><td>${t.dest}</td><td class="num">${t.bolsas}</td><td class="num">${t.cant}</td><td class="num">${money(valorTraslado(t))}</td><td>${fmt(t.fecha)}</td></tr>`).join('')}
         </tbody>
-        <tfoot><tr><td></td><td colspan="4">Total</td><td class="num">${tr.traslados.reduce((s,t)=>s+t.bolsas,0)}</td><td class="num">${tot}</td><td class="num">${money(valorGuia(r))}</td><td></td></tr></tfoot>
+        <tfoot><tr><td colspan="4">Total</td><td class="num">${tr.traslados.reduce((s,t)=>s+t.bolsas,0)}</td><td class="num">${tot}</td><td class="num">${money(valorGuia(r))}</td><td></td></tr></tfoot>
       </table>
-      <div style="font-size:11px;color:var(--soft);margin-top:8px">Clic en un traslado para ver sus ítems.</div>
-    </div>
+    </div>` : `<div class="dbox full"><h4>Traslados</h4><div style="color:var(--muted);font-size:13px">Sin traslados asociados</div></div>`}
   </div>`;
 }
 
@@ -379,7 +379,7 @@ function detail(r){
 function exportar(){
   if(!rows.length){toast('No hay datos para exportar');return;}
   const H=['Num Guia','Num Despacho','Total traslados','Total unidades','Fecha guia','Fecha recogida','Fecha entrega','Origen','Destino','Ciudad origen','Ciudad destino','Estado','Novedad','Recibio','Unidades','Peso real','Peso volumen','Peso liquidado','Valor declarado','Flete fijo','Flete variable','Flete total','Factura','Valor mercancia'];
-  const L=rows.map(r=>[r.g,r.d.padStart(12,'0'),traslados(r).traslados.length,traslados(r).traslados.reduce((s,x)=>s+x.cant,0),r.fg,r.fr,r.fe,r.o,r.de,r.co,r.cd,r.es,r.nov,r.rec,r.u,r.p,r.pv,r.pl,r.vd,r.ff,r.fv,r.ft,r.fa,valorGuia(r)]);
+  const L=rows.map(r=>[r.g,r.d.padStart(12,'0'),traslados(r).traslados.length,traslados(r).traslados.reduce((s,x)=>s+x.cant,0),r.fg,r.fr,r.fe,r.o,r.de,r.co,r.cd,r.es,r.nov,r.rec,r.u,r.p,r.pv,r.pl,r.vd,r.ff,r.fv,r.ft,r.fa,sinTraslados(r)?'':valorGuia(r)]);
   const csv='﻿'+[H,...L].map(l=>l.map(v=>`"${String(v??'').replace(/"/g,'""')}"`).join(';')).join('\n');
   const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([csv],{type:'text/csv'}));
   a.download=`Guias_Coordinadora_${$('fDesde').value}_${$('fHasta').value}.csv`;a.click();
